@@ -387,6 +387,12 @@ def test_black_box_malformed_cancel_and_bounded_auth_failure(tmp_path: Path) -> 
     lines, stdout, stderr = _run_stdio_until(config, messages, {1, 2})
     result = next(line["result"] for line in lines if line.get("id") == 2)
     assert result["structuredContent"]["error"]["code"] == "developer_token_missing"
+    assert len(result["content"]) == 2
+    assert result["content"][0]["type"] == "text"
+    assert result["content"][0]["text"].startswith("unavailable:")
+    assert len(result["content"][0]["text"]) < 160
+    assert result["content"][1]["type"] == "text"
+    assert json.loads(result["content"][1]["text"]) == result["structuredContent"]
     assert any(line.get("method") == "notifications/message" for line in lines)
     assert all(line.startswith("{") for line in stdout.splitlines())
     assert "not-json" not in stderr
@@ -462,6 +468,59 @@ def test_black_box_schema_errors_do_not_echo_credential_shaped_input(tmp_path: P
     assert raw_customer not in stderr
     result = next(line["result"] for line in lines if line.get("id") == 2)
     assert result["structuredContent"]["error"]["code"] == "invalid_request"
+    assert len(result["content"]) == 2
+    assert result["content"][0]["text"].startswith("unavailable:")
+    assert len(result["content"][0]["text"]) < 160
+    assert json.loads(result["content"][1]["text"]) == result["structuredContent"]
+
+
+def test_black_box_stdio_success_mirrors_structured_content_to_text(tmp_path: Path) -> None:
+    config = tmp_path / "accounts.json"
+    config.write_text(
+        json.dumps(
+            {
+                "profiles": [
+                    {
+                        "name": "test-read-only",
+                        "defaultCustomerId": "2222222222",
+                        "auth": {"type": "adc", "developerTokenEnv": "ABSENT_TEST_TOKEN"},
+                        "allowWrites": False,
+                    }
+                ]
+            }
+        )
+    )
+    config.chmod(0o600)
+    messages = [
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "black-box-test", "version": "1"},
+            },
+        },
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/call",
+            "params": {"name": "server_info", "arguments": {}},
+        },
+    ]
+    lines, _, stderr = _run_stdio_until(config, messages, {1, 2})
+    result = next(line["result"] for line in lines if line.get("id") == 2)
+    assert result["structuredContent"]["status"] == "ok"
+    assert len(result["content"]) == 2
+    assert result["content"][0]["type"] == "text"
+    assert result["content"][0]["text"].startswith("ok:")
+    assert len(result["content"][0]["text"]) < 160
+    assert result["content"][1]["type"] == "text"
+    assert "\n" not in result["content"][1]["text"]
+    assert json.loads(result["content"][1]["text"]) == result["structuredContent"]
+    assert "Traceback" not in stderr
 
 
 def test_black_box_active_cancellation_stops_adapter(tmp_path: Path) -> None:

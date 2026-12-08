@@ -121,9 +121,13 @@ def test_tool_call_returns_text_and_structured_content(
                 {"profile": "test-read-only", "customerId": "2222222222"},
             )
         )
+        assert len(content) == 2
         assert content[0].type == "text"
         assert content[0].text.startswith("ok:")
         assert len(content[0].text) < 160
+        assert content[1].type == "text"
+        assert "\n" not in content[1].text
+        assert json.loads(content[1].text) == structured
         assert structured["status"] == "ok"
 
     asyncio.run(call())
@@ -132,7 +136,7 @@ def test_tool_call_returns_text_and_structured_content(
 def test_public_errors_are_sanitized(accounts_config: Any, fake_adapter: Any) -> None:
     async def call() -> None:
         server = create_mcp(config=accounts_config, adapter=fake_adapter)
-        _, structured = _split(
+        content, structured = _split(
             await server.call_tool(
                 "gaql_search",
                 {
@@ -142,6 +146,12 @@ def test_public_errors_are_sanitized(accounts_config: Any, fake_adapter: Any) ->
                 },
             )
         )
+        assert len(content) == 2
+        assert content[0].type == "text"
+        assert content[0].text.startswith("unavailable:")
+        assert len(content[0].text) < 160
+        assert content[1].type == "text"
+        assert json.loads(content[1].text) == structured
         assert structured["status"] == "unavailable"
         rendered = json.dumps(structured)
         assert "customer_user_access.email" not in rendered

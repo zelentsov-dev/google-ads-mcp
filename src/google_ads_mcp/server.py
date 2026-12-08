@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from collections.abc import Awaitable, Callable
@@ -115,8 +116,12 @@ def _call_result(response: ToolResponse) -> CallToolResult:
         f"{status}: {item_count} item(s). Evidence and operation state are in "
         f"structuredContent.{suffix}"
     )
+    payload = json.dumps(response, separators=(",", ":"), ensure_ascii=False)
     return CallToolResult(
-        content=[TextContent(type="text", text=summary)],
+        content=[
+            TextContent(type="text", text=summary),
+            TextContent(type="text", text=payload),
+        ],
         structuredContent=cast(dict[str, Any], response),
         isError=status == "unavailable",
     )
